@@ -29,7 +29,7 @@ Visibility public, collaboration off, kind other (package repositories served by
 
 | Question | Owner |
 | --- | --- |
-| How do people install from here? | `README.md` |
+| What is here? | `README.md`, the catalog; install steps are in each tool's own README |
 | How does a change land, and how is a tool added? | `CONTRIBUTING.md` |
 | How are security problems reported? | `SECURITY.md` |
 | What builds and checks the site? | `scripts/build-site.sh`, `scripts/test-site.sh`, `scripts/fixtures.sh`, `tests/<package>.sh` |
