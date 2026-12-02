@@ -44,6 +44,7 @@ It needs:
    `deb`, `rpm`, `apk` or `pacman`.
 5. A job in its release that sends the event, with the organization's
    `TAP_APP_CLIENT_ID` variable and `TAP_APP_PRIVATE_KEY` secret.
+6. A row in `README.md`, under What's here, once its first release is here.
 
 Only published releases count; drafts and prereleases stay out.
 

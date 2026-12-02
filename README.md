@@ -12,14 +12,14 @@ updates keep the tools current. All are for x86_64 and aarch64 (arm64).
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://tyldra.github.io/packages/tyldra.asc | sudo tee /etc/apt/keyrings/tyldra.asc >/dev/null
 curl -fsSL https://tyldra.github.io/packages/tyldra.sources | sudo tee /etc/apt/sources.list.d/tyldra.sources >/dev/null
-sudo apt update && sudo apt install <name>
+sudo apt update && sudo apt install keynook
 ```
 
 **Fedora:**
 
 ```sh
 sudo curl -fsSLo /etc/yum.repos.d/tyldra.repo https://tyldra.github.io/packages/tyldra.repo
-sudo dnf install <name>
+sudo dnf install keynook
 ```
 
 **Alpine:**
@@ -27,7 +27,7 @@ sudo dnf install <name>
 ```sh
 sudo wget -qO /etc/apk/keys/tyldra.rsa.pub https://tyldra.github.io/packages/tyldra.rsa.pub
 echo https://tyldra.github.io/packages/apk | sudo tee -a /etc/apk/repositories
-sudo apk add --update-cache <name>
+sudo apk add --update-cache keynook
 ```
 
 **Arch** (pacman, and paru or yay, which read the same repositories):
@@ -36,13 +36,17 @@ sudo apk add --update-cache <name>
 curl -fsSL https://tyldra.github.io/packages/tyldra.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key F550290DB0509814E00CA76DA6A710A98814BB40
 curl -fsSL https://tyldra.github.io/packages/tyldra.conf | sudo tee -a /etc/pacman.conf >/dev/null
-sudo pacman -Syu <name>
+sudo pacman -Syu keynook
 ```
 
 ## What's here
 
-Each tool's own README says which of these it comes through;
-<https://tyldra.github.io/packages/> lists the packages.
+| Name | Kind | Through | What it is |
+| --- | --- | --- | --- |
+| `keynook` | Command line | APT, DNF, APK, pacman | API key manager for the terminal on Linux, backed by the Secret Service. [tyldra/keynook](https://github.com/tyldra/keynook) |
+
+Command-line tools get a command, apps also an entry in your desktop's
+launcher.
 
 The repositories hold the packages each tool's release workflow built and
 attested, for its newest three releases (pacman keeps one version, the
