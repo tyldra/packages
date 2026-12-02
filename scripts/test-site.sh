@@ -10,8 +10,9 @@
 # that the package manager accepts its signatures, then installs every
 # package the repository has for the architecture and removes it: with
 # tests/<package>.sh when there is one (a tool's runs its own uninstall and
-# checks that the package, the repository's files and its key are gone), else
-# with the package manager. EXPECT names packages that must be there. It is
+# checks that the package, the repository's files and its key are gone; the
+# repository is added again before the next package), else with the package
+# manager. EXPECT names packages that must be there. It is
 # plain sh because Alpine has no bash.
 set -eu
 
@@ -25,9 +26,13 @@ if [ "${1:-}" = --inside ]; then
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -qq >/dev/null
       apt-get install -y -qq curl ca-certificates >/dev/null 2>&1
-      install -d -m 0755 /etc/apt/keyrings
-      curl -fsSL "$base/tyldra.asc" >/etc/apt/keyrings/tyldra.asc
-      curl -fsSL "$base/tyldra.sources" >/etc/apt/sources.list.d/tyldra.sources
+      add_repository() {
+        install -d -m 0755 /etc/apt/keyrings
+        curl -fsSL "$base/tyldra.asc" >/etc/apt/keyrings/tyldra.asc
+        curl -fsSL "$base/tyldra.sources" >/etc/apt/sources.list.d/tyldra.sources
+      }
+      refresh() { apt-get update -qq >/dev/null; }
+      add_repository
       # apt-get update only warns about a repository it can't verify, so any
       # warning or error fails the test.
       log=$(apt-get update 2>&1) || fail "apt-get update: $log"
@@ -46,7 +51,9 @@ if [ "${1:-}" = --inside ]; then
       installed() { dpkg-query --show --showformat '${Status}' "$1" 2>/dev/null | grep -q 'ok installed'; }
       ;;
     rpm)
-      curl -fsSLo /etc/yum.repos.d/tyldra.repo "$base/tyldra.repo"
+      add_repository() { curl -fsSLo /etc/yum.repos.d/tyldra.repo "$base/tyldra.repo"; }
+      refresh() { dnf makecache -y -q --repo tyldra >/dev/null 2>&1; }
+      add_repository
       # repo_gpgcheck: DNF checks the index's signature, importing the key. By
       # itself dnf only skips a repository it can't verify, and succeeds.
       log=$(dnf makecache -y --repo tyldra --setopt=tyldra.skip_if_unavailable=False 2>&1) ||
@@ -57,8 +64,12 @@ if [ "${1:-}" = --inside ]; then
       installed() { rpm --query --quiet "$1"; }
       ;;
     apk)
-      wget -qO /etc/apk/keys/tyldra.rsa.pub "$base/tyldra.rsa.pub"
-      echo "$base/apk" >>/etc/apk/repositories
+      add_repository() {
+        wget -qO /etc/apk/keys/tyldra.rsa.pub "$base/tyldra.rsa.pub"
+        grep -qxF "$base/apk" /etc/apk/repositories || echo "$base/apk" >>/etc/apk/repositories
+      }
+      refresh() { apk update -q; }
+      add_repository
       log=$(apk update 2>&1) || fail "apk update didn't accept the repository: $log"
       if echo "$log" | grep -E 'WARNING|ERROR|UNTRUSTED'; then fail "apk update didn't accept the repository"; fi
       names=$(wget -qO - "$base/apk/$(apk --print-arch)/APKINDEX.tar.gz" | tar -xzO APKINDEX 2>/dev/null | sed -n 's/^P://p' | sort -u)
@@ -69,11 +80,15 @@ if [ "${1:-}" = --inside ]; then
     pacman)
       pacman-key --init >/dev/null 2>&1
       pacman-key --populate archlinux >/dev/null 2>&1
-      curl -fsSL "$base/tyldra.asc" | pacman-key --add - >/dev/null 2>&1
-      curl -fsSL "$base/tyldra.asc" >/tmp/tyldra.asc
-      fingerprint=$(gpg --show-keys --with-colons /tmp/tyldra.asc | awk -F: '/^fpr/ { print $10; exit }')
-      pacman-key --lsign-key "$fingerprint" >/dev/null 2>&1
-      curl -fsSL "$base/tyldra.conf" >>/etc/pacman.conf
+      add_repository() {
+        curl -fsSL "$base/tyldra.asc" >/tmp/tyldra.asc
+        pacman-key --add /tmp/tyldra.asc >/dev/null 2>&1
+        fingerprint=$(gpg --show-keys --with-colons /tmp/tyldra.asc | awk -F: '/^fpr/ { print $10; exit }')
+        pacman-key --lsign-key "$fingerprint" >/dev/null 2>&1
+        grep -qxF '[tyldra]' /etc/pacman.conf || curl -fsSL "$base/tyldra.conf" >>/etc/pacman.conf
+      }
+      refresh() { pacman -Sy --disable-sandbox >/dev/null; }
+      add_repository
       # The sandbox needs kernel features a container may not have.
       log=$(pacman -Sy --disable-sandbox 2>&1) || fail "pacman -Sy didn't accept the repository: $log"
       names=$(pacman -Slq tyldra | sort -u)
@@ -91,6 +106,9 @@ if [ "${1:-}" = --inside ]; then
     exit 0
   fi
   for name in $names; do
+    # The uninstall of the one before may have taken the repository away.
+    add_repository
+    refresh || fail "the repository can't be added again"
     add "$name" || fail "$name doesn't install"
     installed "$name" || fail "$name isn't installed"
     ok "$name installs"

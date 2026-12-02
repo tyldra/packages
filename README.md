@@ -41,8 +41,8 @@ sudo pacman -Syu <name>
 
 ## What's here
 
-No tool has published here yet. Each tool's own README says which of these it
-comes through; <https://tyldra.github.io/packages/> lists the packages.
+Each tool's own README says which of these it comes through;
+<https://tyldra.github.io/packages/> lists the packages.
 
 The repositories hold the packages each tool's release workflow built and
 attested, for its newest three releases (pacman keeps one version, the
