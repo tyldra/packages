@@ -1,0 +1,103 @@
+# Answers: how do new releases reach the APT, DNF, APK and pacman repositories?
+# Builds the site from the releases sources.json lists, signs it, publishes it
+# to GitHub Pages at https://tyldra.github.io/packages/, then installs from
+# the live site in Ubuntu, Debian, Fedora, Alpine and Arch containers and
+# removes what it installed, with the tool's own uninstall when it has one
+# (scripts/test-site.sh).
+#
+# It runs when a tool's release workflow sends the "release" event, when main
+# changes, weekly, and by hand. Each run rebuilds the whole site from the
+# releases, so a missed run is made up by the next one.
+name: publish
+
+on:
+  repository_dispatch:
+    types: [release]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# One publish at a time; a newer one waits rather than cancel a deploy.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # The signing keys live in this environment, which only main can use.
+    environment: signing
+    permissions:
+      contents: read
+      attestations: read # gh attestation verify, for each package
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the repository tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            apt-utils createrepo-c rpm gnupg libarchive-tools makepkg pacman-package-manager
+
+      - name: Build and sign the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          export APK_KEY="$RUNNER_TEMP/tyldra.rsa"
+          (umask 077 && printf '%s\n' "$APK_SIGNING_KEY" > "$APK_KEY")
+          trap 'rm -rf "$GNUPGHOME" "$APK_KEY"' EXIT
+          ./scripts/build-site.sh "$RUNNER_TEMP/site"
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # The live site, as people get it.
+  verify:
+    name: verify
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install from the live site and uninstall
+        run: |
+          # Pages takes a moment to serve a new deploy everywhere.
+          sleep 30
+          ./scripts/test-site.sh https://tyldra.github.io/packages
