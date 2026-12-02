@@ -23,7 +23,8 @@ before it goes in, and `gh attestation verify <package> --repo tyldra/<name>`
 shows where it was built.
 
 Each package manager accepts its repository only with a valid signature: from
-the key in `tyldra.asc` on the APT index (`InRelease`), each DNF index
+the key in `tyldra.asc`, fingerprint
+`F550290DB0509814E00CA76DA6A710A98814BB40`, on the APT index (`InRelease`), each DNF index
 (`repomd.xml.asc`), each `.rpm`, and each pacman database and package; from
 the key in `tyldra.rsa.pub` on each APK index, which holds every package's
 checksum. The private keys are secrets of the `signing` environment, which
