@@ -1,0 +1,23 @@
+# Answers: how do the workflow actions stay current?
+# One grouped pull request a week, with a house-form subject: ci(deps):.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+      include: scope
+    # New releases wait a week, so a compromised one is usually pulled before
+    # it reaches a pull request. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    # Minor and patch updates come as one pull request a week, which merges by
+    # itself; each major update comes on its own and doesn't
+    # (dependabot-auto-merge.yml).
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
