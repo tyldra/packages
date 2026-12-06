@@ -1,12 +1,14 @@
 # Answers: does a change still build a site APT, DNF, apk and pacman accept, and
 # install, update and remove each package from it?
-# Four jobs:
-#   changes    what the pull request or push changed: the site, workflows
-#   site       builds the site from the listed releases plus stand-in packages
-#              (scripts/fixtures.sh, a command-line tool and an app), signed
-#              with throwaway keys, serves it on the runner and runs
-#              scripts/test-site.sh against it; shellcheck on the scripts
-#   workflows  actionlint and zizmor, when .github changes, and on manual runs
+# Each job runs stages of scripts/check.sh, the same command as locally, after
+# installing the tools it needs. Four jobs:
+#   changes    what the pull request changed: the site, workflows. A push to
+#              main, a manual run or an unreadable diff runs everything
+#   site       check.sh shell and site: shellcheck, then builds the site from
+#              the listed releases plus stand-in packages (scripts/fixtures.sh,
+#              a command-line tool and an app), signed with throwaway keys,
+#              serves it on the runner and runs scripts/test-site.sh against it
+#   workflows  check.sh workflows: actionlint and zizmor, when .github changes
 #   check      passes only when every job passed or was rightly skipped; the main
 #              ruleset requires it
 name: ci
@@ -42,17 +44,14 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      # Only a pull request is narrowed: main's code is tested in full.
       - name: What changed?
         id: diff
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
         run: |
           base=""
-          case "$EVENT" in
-            pull_request) base=$(git rev-parse HEAD^1) ;;
-            push) if git fetch --no-tags --depth=1 origin "$BEFORE"; then base=$BEFORE; fi ;;
-          esac
+          if [ "$EVENT" = pull_request ]; then base=$(git rev-parse HEAD^1); fi
           if [[ ! $base =~ ^[0-9a-f]{40}$ ]]; then base=""; fi
           changed() { [ -z "$base" ] || ! git diff --quiet "$base" HEAD -- "$@"; }
           if changed scripts tests sources.json tyldra.asc tyldra.rsa.pub .github/workflows/ci.yml; then site=true; else site=false; fi
@@ -77,9 +76,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Shellcheck
-        run: shellcheck scripts/*.sh tests/*.sh
-
       - name: Install the repository tools
         run: |
           sudo apt-get update -qq
@@ -95,32 +91,12 @@ jobs:
             sleep $((attempt * 15))
           done
 
-      # Throwaway keys: CI has no access to the real ones, and needs none to
-      # prove the site's layout and signatures.
-      - name: Build the site with throwaway keys
+      # Throwaway keys only: CI has no access to the real ones, and needs none
+      # to prove the site's layout and signatures.
+      - name: Shellcheck, then build the site, install from it, update and uninstall
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          PATH="$HOME/go/bin:$PATH" ./scripts/fixtures.sh "$RUNNER_TEMP/fixtures"
-          export GNUPGHOME="$RUNNER_TEMP/gnupg"
-          install -d -m 700 "$GNUPGHOME"
-          gpg --batch --quiet --passphrase '' --quick-generate-key 'Tyldra CI <ci@example.invalid>' rsa3072 sign never
-          gpg --batch --armor --export > "$RUNNER_TEMP/ci.asc"
-          openssl genrsa -out "$RUNNER_TEMP/ci.rsa" 2048
-          openssl rsa -in "$RUNNER_TEMP/ci.rsa" -pubout -out "$RUNNER_TEMP/ci.rsa.pub"
-          export PUBLIC_KEY="$RUNNER_TEMP/ci.asc" APK_KEY="$RUNNER_TEMP/ci.rsa" APK_PUBLIC_KEY="$RUNNER_TEMP/ci.rsa.pub"
-          LOCAL_PACKAGES="$RUNNER_TEMP/fixtures" ./scripts/build-site.sh "$RUNNER_TEMP/site" http://127.0.0.1:8000
-          ./scripts/build-site.sh "$RUNNER_TEMP/released" http://127.0.0.1:8001
-
-      - name: Install from it, update and uninstall
-        run: |
-          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" >/dev/null 2>&1 &
-          python3 -m http.server 8001 --bind 127.0.0.1 --directory "$RUNNER_TEMP/released" >/dev/null 2>&1 &
-          trap 'kill $(jobs -p)' EXIT
-          sleep 2
-          EXPECT="tyldra-test-cli tyldra-test-app" ./scripts/test-site.sh http://127.0.0.1:8000
-          # Only what the releases hold, as the published site does.
-          ./scripts/test-site.sh http://127.0.0.1:8001
+        run: PATH="$HOME/go/bin:$PATH" ./scripts/check.sh --all shell site
 
   workflows:
     name: workflows
@@ -146,9 +122,7 @@ jobs:
       - name: Install zizmor
         run: pipx install "zizmor==$ZIZMOR_VERSION"
       - name: Workflows
-        run: |
-          ~/go/bin/actionlint
-          zizmor --offline --min-severity low .github/workflows
+        run: PATH="$HOME/go/bin:$PATH" ./scripts/check.sh --all workflows
 
   check:
     name: check
