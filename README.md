@@ -11,9 +11,11 @@
 Every package comes through APT, DNF, APK and pacman, for x86_64 and aarch64
 (arm64). Each tool's own page has its install steps.
 
-This repository does not accept issues or pull requests; see
-[CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately as
-[SECURITY.md](SECURITY.md) describes.
+## Contributing
+
+This repository is published for reading and use. It does not accept
+issues, pull requests or feature requests. Report security problems
+privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

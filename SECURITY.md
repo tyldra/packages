@@ -10,8 +10,9 @@ If that page is unavailable, email yogeshprasad098@gmail.com instead. Do
 not open a public issue. A problem in a tool itself belongs in its own security policy, such as
 [keynook's](https://github.com/tyldra/keynook/security/policy).
 
-Only the latest `main` is supported. The project has one maintainer;
-response time depends on their availability.
+Only the latest `main` is supported. The project has one maintainer, who
+aims to acknowledge a report within 7 days and assess it within 14; these
+are targets, not guarantees.
 
 ## What the repositories can reach
 

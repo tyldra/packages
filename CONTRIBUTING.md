@@ -42,8 +42,9 @@ It needs:
 4. When it has its own uninstall, `tests/<package>.sh` (plain sh, since Alpine
    has no bash), which `test-site.sh` runs after installing it. `KIND` is
    `deb`, `rpm`, `apk` or `pacman`.
-5. A job in its release that sends the event, with the organization's
-   `TAP_APP_CLIENT_ID` variable and `TAP_APP_PRIVATE_KEY` secret.
+5. A job in its release that sends the event, with the tyldra-release app's
+   `TAP_APP_CLIENT_ID` variable and `TAP_APP_PRIVATE_KEY` secret in the
+   tool's `release` environment, which only `v*` tags can use.
 6. A row in `README.md`, under Catalog, once its first release is here.
 
 Only published releases count; drafts and prereleases stay out.
@@ -59,14 +60,23 @@ add a new APK key by hand.
 
 ### Checking a change
 
-CI runs on Linux only. `site` builds the site with throwaway keys, serves it
-on the runner and runs `test-site.sh` against it, when the scripts, tests,
-`sources.json` or the keys change. It does so once with made-up packages for
+`./scripts/check.sh` runs every check CI runs (`--list` shows the stages);
+CI runs it with `--all`, where a missing tool fails instead of being
+skipped. CI runs on Linux only. `site` builds the site with throwaway keys, serves it
+on the runner and runs `test-site.sh` against it, on every push to `main`
+and when a pull request changes the scripts, tests, `sources.json` or the
+keys. It does so once with made-up packages for
 a command-line tool and an app, and once with only what the releases hold.
 `workflows` runs actionlint and zizmor when `.github` changes, and `check`
 passes only when every job passed or was rightly skipped. The `main` ruleset
-requires `check`. The same `build-site.sh` and `test-site.sh` commands run
-locally on Linux with Docker; `ci.yml` shows them.
+requires `check`. `./scripts/check.sh site` runs the same build and test
+locally on Linux with Docker, with throwaway keys only.
+
+Only the maintainers in `.github/MAINTAINERS` change `.github/`, the
+license and policy files, `AGENTS.md`, `scripts/check.sh`,
+`scripts/build-site.sh`, `sources.json` and the public keys; the
+`protected-files` check in `pull-requests.yml` fails anyone else's pull
+request that does.
 
 Every change lands by pull request, squash-merged with the pull request
 title as the commit subject, as `type(scope): summary`.
