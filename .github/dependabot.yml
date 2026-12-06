@@ -14,10 +14,12 @@ updates:
     # it reaches a pull request. Security updates do not wait.
     cooldown:
       default-days: 7
+    labels:
+      - dependencies
     # Minor and patch updates come as one pull request a week, which merges by
     # itself; each major update comes on its own and doesn't
     # (dependabot-auto-merge.yml).
     groups:
-      actions:
+      github-actions:
         patterns: ["*"]
         update-types: [minor, patch]
