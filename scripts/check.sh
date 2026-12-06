@@ -136,7 +136,7 @@ site_checks() (
   set -euo pipefail
   work=$(mktemp -d)
   servers=()
-  # shellcheck disable=SC2329 # Called by the EXIT trap.
+  # shellcheck disable=SC2317,SC2329 # Called by the EXIT trap.
   cleanup() {
     if [ ${#servers[@]} -gt 0 ]; then kill "${servers[@]}" 2>/dev/null || true; fi
     gpgconf --kill all 2>/dev/null || true
