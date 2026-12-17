@@ -1,6 +1,4 @@
-# Agent guidance
-
-> How should an agent work in this repository?
+# AGENTS.md
 
 The user's instructions in the conversation override this file.
 
@@ -34,6 +32,9 @@ Run `./scripts/check.sh` once before saying the work is done.
   attestation. Never add a package by hand or commit one.
 - `tyldra.asc`, `tyldra.rsa.pub`, `tyldra.sources`, `tyldra.repo` and
   `tyldra.conf` keep their names and paths: people's systems and the tools' uninstalls depend on them.
+- Every merge to `main` runs `publish.yml`, which signs and deploys the site to
+  everyone: a hand merge needs an explicit request, and so does anything that
+  touches the signing keys.
 - Never print, copy or commit a signing key's private half. Build and test
   locally with throwaway keys, as `./scripts/check.sh site` does.
 - Every package names Tyldra as maintainer (Debian) or vendor (RPM).
@@ -56,20 +57,15 @@ Run `./scripts/check.sh` once before saying the work is done.
 | What must pass before a pull request merges? | the `main` ruleset in GitHub settings: CI's `check` job |
 | Which GitHub settings and rules apply? | GitHub, under Settings; the repository keeps no copy |
 
-## Commits and writing
+## Writing
 
-Subjects use `type(scope): summary`. No AI attribution in commits, pull
-requests or issues: no `Co-authored-by` or `Assisted-by` naming Claude,
-Cursor, Copilot or any model, and no "Generated with" lines; strip any a
-tool adds. Commits, pushes of a work branch, and pull requests merged
-through `check` need the user's request, in the conversation or in
-standing instructions such as an automatic mode. Rewriting history, deleting
-branches, changing GitHub settings and touching the signing keys need a
-request in the conversation. Documents are plain and specific:
-sentence-case headings, no em dashes, no badges or emoji.
+Documents are plain and specific: sentence-case headings, no em dashes, no
+badges or emoji.
 
 ## Skills
 
-Before changing a script or a workflow, load `engineering-judgment` if your
-setup has it; to review a change, `code-review`. Everyday skills (Git,
-GitHub, CI, writing, this file) come from your own setup.
+The global skill router applies. Also here:
+- A package version, source or publishing change is a release: load `release`.
+- Before touching the signing keys or `publish.yml`: also load `security`.
+
+Git, GitHub, releases and attribution: the user's global policy.
