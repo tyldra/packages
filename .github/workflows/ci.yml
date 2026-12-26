@@ -1,13 +1,14 @@
 # Answers: does a change still build a site APT, DNF, apk and pacman accept, and
 # install, update and remove each package from it?
 # Each job runs stages of scripts/check.sh, the same command as locally, after
-# installing the tools it needs. Four jobs:
+# installing the tools it needs. Five jobs:
 #   changes    what the pull request changed: the site, workflows. A push to
 #              main, a manual run or an unreadable diff runs everything
 #   site       check.sh shell and site: shellcheck, then builds the site from
 #              the listed releases plus stand-in packages (scripts/fixtures.sh,
 #              a command-line tool and an app), signed with throwaway keys,
 #              serves it on the runner and runs scripts/test-site.sh against it
+#   waiting    moves the maintainer's own run to Blacksmith when GitHub has no runner
 #   workflows  check.sh workflows: actionlint and zizmor, when .github changes
 #   check      passes only when every job passed or was rightly skipped; the main
 #              ruleset requires it
@@ -35,7 +36,11 @@ jobs:
     name: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # who wrote the commits
     outputs:
+      mine: ${{ steps.mine.outputs.mine }}
       site: ${{ steps.diff.outputs.site }}
       workflows: ${{ steps.diff.outputs.workflows }}
     steps:
@@ -59,11 +64,33 @@ jobs:
           echo "site=$site" >> "$GITHUB_OUTPUT"
           echo "workflows=$workflows" >> "$GITHUB_OUTPUT"
 
+      # Blacksmith's free minutes are few, so only the maintainer's own pull requests may use it:
+      # opened and pushed by them, with every commit theirs alone.
+      - name: Is it the maintainer's alone?
+        id: mine
+        if: >-
+          github.event_name == 'pull_request' && github.actor == 'yogeshprasad098'
+          && github.event.pull_request.user.login == 'yogeshprasad098'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.event.pull_request.commits <= 250
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          OWNER: yogeshprasad098
+        run: |
+          mine=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/commits" |
+            jq -s 'add | length > 0 and all(.[]; .author.login == env.OWNER
+              and (.committer.login | . == env.OWNER or . == "web-flow")
+              and (.commit.message | test("co-authored-by:"; "i") | not))')
+          echo "mine=$mine" >> "$GITHUB_OUTPUT"
+
   site:
     name: site
     needs: changes
     if: needs.changes.outputs.site == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ github.run_attempt == 2 && github.triggering_actor == 'github-actions[bot]'
+      && needs.changes.outputs.mine == 'true' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
       # Dependabot cannot bump this; update it by hand.
@@ -98,11 +125,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: PATH="$HOME/go/bin:$PATH" ./scripts/check.sh --all shell site
 
+  # GitHub sometimes has no free runner for many minutes. After one minute this moves the run's
+  # unfinished jobs to Blacksmith (spare-runners.yml), only for the maintainer's own pull requests.
+  waiting:
+    name: waiting
+    needs: changes
+    if: github.run_attempt == 1 && needs.changes.outputs.mine == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # start spare-runners.yml
+    steps:
+      - name: Wait until every job has a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          for _ in $(seq 7); do
+            sleep 10
+            waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.status == "queued" and any(.labels[]; test("^ubuntu-24.04$")))] | length')
+            [ "$waiting" -gt 0 ] || exit 0
+          done
+          gh workflow run spare-runners.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f run="$RUN"
+
   workflows:
     name: workflows
     needs: changes
     if: needs.changes.outputs.workflows == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ github.run_attempt == 2 && github.triggering_actor == 'github-actions[bot]'
+      && needs.changes.outputs.mine == 'true' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       # Dependabot cannot bump these two; update them by hand.
