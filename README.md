@@ -7,9 +7,10 @@
 | Tool | Kind | What it does | Package |
 | --- | --- | --- | --- |
 | [Keynook](https://github.com/tyldra/keynook) | Command line | Keeps API keys in the Secret Service | `keynook` |
+| [Markyn](https://github.com/tyldra/markyn) | App | Edits Markdown files as finished pages | `markyn` |
 
-Every package comes through APT, DNF, APK and pacman, for x86_64 and aarch64
-(arm64). Each tool's own page has its install steps.
+Keynook comes through APT, DNF, APK and pacman, Markyn through APT and DNF, both
+for x86_64 and aarch64 (arm64). Each tool's own page has its install steps.
 
 ## Contributing
 
