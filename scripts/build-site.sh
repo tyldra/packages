@@ -119,6 +119,7 @@ while read -r repository keep; do
       (cd "$dir" && sha256sum --check --quiet "$name.sha256")
     done <<<"$names"
     # Eight at a time, as each waits for GitHub. xargs fails when any of them does.
+    # shellcheck disable=SC2016 # the inner shell reads $1 and $2
     (cd "$dir" && tr '\n' '\0' <<<"$names" |
       xargs -0 -n 1 -P 8 sh -c 'gh attestation verify "$2" --repo "$1" >/dev/null || { echo "build-site.sh: no attestation for $2" >&2; exit 1; }' verify "$repository") ||
       fail "$repository $tag has a package that its release workflow didn't build"
