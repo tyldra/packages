@@ -8,7 +8,7 @@
 # It runs when a tool's release workflow sends the "release" event, when main
 # changes, weekly, and by hand. Each run rebuilds the whole site from the
 # releases, so a missed run is made up by the next one.
-name: publish
+name: Publish
 
 on:
   repository_dispatch:
@@ -32,7 +32,7 @@ defaults:
 
 jobs:
   build:
-    name: build
+    name: Build the site
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The signing keys live in this environment, which only main can use.
@@ -70,7 +70,7 @@ jobs:
           path: ${{ runner.temp }}/site
 
   deploy:
-    name: deploy
+    name: Deploy the site
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -86,7 +86,7 @@ jobs:
 
   # The live site, as people get it.
   verify:
-    name: verify
+    name: Verify the live site
     needs: deploy
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -15,7 +15,7 @@
 #   those. With no bypass on the ruleset, a failing pull request cannot merge.
 #
 # This repository takes no outside contributions, so this is the only check.
-name: pull-requests
+name: Pull request rules
 
 on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout; reads API metadata and default-branch config only
