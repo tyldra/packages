@@ -131,6 +131,9 @@ base=${1%/}
 shift
 root="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -gt 0 ] || set -- ubuntu:24.04 debian:13 fedora:43 alpine:3.24 archlinux:latest
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+# Every image at the same time, each with a log of its own to print in order.
 for image in "$@"; do
   platform=linux/$(docker version --format '{{.Server.Arch}}')
   case $image in
@@ -140,8 +143,25 @@ for image in "$@"; do
     archlinux:*) kind=pacman platform=linux/amd64 ;;
     *) echo "test-site.sh: which package manager does $image have?" >&2; exit 2 ;;
   esac
-  echo "test-site: $image"
-  docker run --rm --platform "$platform" --network host --env EXPECT \
-    -v "$root/scripts/test-site.sh:/test-site.sh:ro" -v "$root/tests:/tests:ro" \
-    "$image" sh /test-site.sh --inside "$kind" "$base"
+  log="$logs/$(echo "$image" | tr ':/' '__')"
+  {
+    # Written last, so a container that never ran counts as a failure too.
+    code=0
+    docker run --rm --platform "$platform" --network host --env EXPECT \
+      -v "$root/scripts/test-site.sh:/test-site.sh:ro" -v "$root/tests:/tests:ro" \
+      "$image" sh /test-site.sh --inside "$kind" "$base" >"$log" 2>&1 </dev/null || code=$?
+    echo "$code" >"$log.code"
+  } &
 done
+wait
+failed=0
+for image in "$@"; do
+  log="$logs/$(echo "$image" | tr ':/' '__')"
+  echo "test-site: $image"
+  cat "$log"
+  if [ "$(cat "$log.code" 2>/dev/null)" != 0 ]; then
+    echo "test-site: FAIL: $image" >&2
+    failed=1
+  fi
+done
+exit "$failed"

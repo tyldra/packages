@@ -110,12 +110,21 @@ while read -r repository keep; do
     names=$(gh release view "$tag" --repo "$repository" --json assets \
       --jq '.assets[].name | select(test("\\.(deb|rpm|apk|pkg\\.tar\\.zst)$"))')
     [ -n "$names" ] || continue
-    total=0
+    patterns=()
+    while read -r name; do patterns+=(--pattern "$name" --pattern "$name.sha256"); done <<<"$names"
+    gh release download "$tag" --repo "$repository" --dir "$dir" "${patterns[@]}"
     while read -r name; do
-      gh release download "$tag" --repo "$repository" --dir "$dir" --pattern "$name" --pattern "$name.sha256"
+      [ -e "$dir/$name" ] || fail "$repository $tag didn't download $name"
       [ -e "$dir/$name.sha256" ] || fail "$repository $tag has no checksum for $name"
       (cd "$dir" && sha256sum --check --quiet "$name.sha256")
-      gh attestation verify "$dir/$name" --repo "$repository" >/dev/null
+    done <<<"$names"
+    # Eight at a time, as each waits for GitHub. xargs fails when any of them does.
+    # shellcheck disable=SC2016 # the inner shell reads $1 and $2
+    (cd "$dir" && tr '\n' '\0' <<<"$names" |
+      xargs -0 -n 1 -P 8 sh -c 'gh attestation verify "$2" --repo "$1" >/dev/null || { echo "build-site.sh: no attestation for $2" >&2; exit 1; }' verify "$repository") ||
+      fail "$repository $tag has a package that its release workflow didn't build"
+    total=0
+    while read -r name; do
       add "$dir/$name"
       total=$((total + 1))
     done <<<"$names"
