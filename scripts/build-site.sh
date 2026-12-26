@@ -99,6 +99,15 @@ add() {
   esac
 }
 
+# The keys attestations are checked with, fetched once: when every check fetches
+# them itself, one that can't stops the whole build.
+trusted_root="$downloads/trusted-root.jsonl"
+for try in 1 2 3; do
+  if gh attestation trusted-root >"$trusted_root" && [ -s "$trusted_root" ]; then break; fi
+  [ "$try" -lt 3 ] || fail "couldn't fetch the keys to check attestations with"
+  sleep $((try * 5))
+done
+
 # The packages: the newest `keep` releases (3 by default) of each source that
 # have any, newest first.
 while read -r repository keep; do
@@ -119,9 +128,9 @@ while read -r repository keep; do
       (cd "$dir" && sha256sum --check --quiet "$name.sha256")
     done <<<"$names"
     # Eight at a time, as each waits for GitHub. xargs fails when any of them does.
-    # shellcheck disable=SC2016 # the inner shell reads $1 and $2
+    # shellcheck disable=SC2016 # the inner shell reads $1, $2 and $3
     (cd "$dir" && tr '\n' '\0' <<<"$names" |
-      xargs -0 -n 1 -P 8 sh -c 'gh attestation verify "$2" --repo "$1" >/dev/null || { echo "build-site.sh: no attestation for $2" >&2; exit 1; }' verify "$repository") ||
+      xargs -0 -n 1 -P 8 sh -c 'gh attestation verify "$3" --repo "$1" --custom-trusted-root "$2" >/dev/null || { echo "build-site.sh: no attestation for $3" >&2; exit 1; }' verify "$repository" "$trusted_root") ||
       fail "$repository $tag has a package that its release workflow didn't build"
     total=0
     while read -r name; do
