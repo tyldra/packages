@@ -12,7 +12,7 @@
 #   workflows  check.sh workflows: actionlint and zizmor, when .github changes
 #   check      passes only when every job passed or was rightly skipped; the main
 #              ruleset requires it
-name: ci
+name: CI
 
 on:
   push:
@@ -33,7 +33,7 @@ defaults:
 
 jobs:
   changes:
-    name: changes
+    name: Detect changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -85,7 +85,7 @@ jobs:
           echo "mine=$mine" >> "$GITHUB_OUTPUT"
 
   site:
-    name: site
+    name: Build and test the site
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: >-
@@ -128,7 +128,7 @@ jobs:
   # GitHub sometimes has no free runner for many minutes. After one minute this moves the run's
   # unfinished jobs to Blacksmith (spare-runners.yml), only for the maintainer's own pull requests.
   waiting:
-    name: waiting
+    name: Watch for waiting jobs
     needs: changes
     if: github.run_attempt == 1 && needs.changes.outputs.mine == 'true'
     runs-on: ubuntu-24.04
@@ -151,7 +151,7 @@ jobs:
           gh workflow run spare-runners.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f run="$RUN"
 
   workflows:
-    name: workflows
+    name: Check workflows
     needs: changes
     if: needs.changes.outputs.workflows == 'true'
     runs-on: >-
