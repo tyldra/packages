@@ -2,8 +2,8 @@
 # install, update and remove each package from it?
 # Each job runs stages of scripts/check.sh, the same command as locally, after
 # installing the tools it needs. Five jobs:
-#   changes    what the pull request changed: the site, workflows. A push to
-#              main, a manual run or an unreadable diff runs everything
+#   changes    what the pull request or push changed: the site, workflows. A
+#              manual run or an unreadable diff runs everything
 #   site       check.sh shell and site: shellcheck, then builds the site from
 #              the listed releases plus stand-in packages (scripts/fixtures.sh,
 #              a command-line tool and an app), signed with throwaway keys,
@@ -49,14 +49,19 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # Only a pull request is narrowed: main's code is tested in full.
+      # publish.yml builds the site and tests the live one after every push to main, and weekly.
       - name: What changed?
         id: diff
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
           base=""
-          if [ "$EVENT" = pull_request ]; then base=$(git rev-parse HEAD^1); fi
+          case "$EVENT" in
+            pull_request) base=$(git rev-parse HEAD^1) ;;
+            push) if git fetch --no-tags --depth=1 origin "$BEFORE"; then base=$BEFORE; fi ;;
+          esac
+          # Only a full commit ID counts; anything else means everything changed.
           if [[ ! $base =~ ^[0-9a-f]{40}$ ]]; then base=""; fi
           changed() { [ -z "$base" ] || ! git diff --quiet "$base" HEAD -- "$@"; }
           if changed scripts tests sources.json tyldra.asc tyldra.rsa.pub .github/workflows/ci.yml; then site=true; else site=false; fi
