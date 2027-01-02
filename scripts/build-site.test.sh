@@ -21,7 +21,14 @@ case "$1 $2" in
   'release view') echo tool.deb ;;
   'release download')
     while [ "$1" != --dir ]; do shift; done
-    cd "$2" && echo package >tool.deb && sha256sum tool.deb >tool.deb.sha256
+    cd "$2" && echo package >tool.deb
+    case $CASE in
+      one-file) sha256sum tool.deb >SHA256SUMS ;;
+      not-listed) sha256sum tool.deb | sed 's/tool/other/' >SHA256SUMS ;;
+      changed) sha256sum tool.deb >SHA256SUMS && echo changed >tool.deb ;;
+      no-checksum) ;;
+      *) sha256sum tool.deb >tool.deb.sha256 ;;
+    esac
     ;;
   'attestation verify')
     case "$*" in
@@ -61,6 +68,10 @@ accepts() {
 }
 
 accepts good || fail "a good release is refused: $(cat "$work/log")"
+accepts one-file || fail "a release with one SHA256SUMS is refused: $(cat "$work/log")"
+if accepts not-listed; then fail "it takes a package SHA256SUMS doesn't list"; fi
+if accepts changed; then fail "it takes a package that doesn't match SHA256SUMS"; fi
+if accepts no-checksum; then fail "it takes a package without a checksum"; fi
 if accepts no-list; then fail "it builds a site without a tool whose releases it couldn't list"; fi
 if accepts good broken; then fail "it builds a site from a sources file it couldn't read"; fi
 if accepts not-attested; then fail "it takes a package without an attestation"; fi
