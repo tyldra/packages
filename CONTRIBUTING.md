@@ -44,8 +44,9 @@ It needs:
    has no bash), which `test-site.sh` runs after installing it. `KIND` is
    `deb`, `rpm`, `apk` or `pacman`.
 5. A job in its release that sends the event, with the tyldra-release app's
-   `TAP_APP_CLIENT_ID` variable and `TAP_APP_PRIVATE_KEY` secret in the
-   tool's `release` environment, which only `v*` tags can use.
+   `TAP_APP_PRIVATE_KEY` secret in the tool's `release` environment, which
+   only `v*` tags can use. The app's `TAP_APP_CLIENT_ID` is a variable of the
+   organization, which the tool's repository needs access to.
 6. A row in `README.md`, under Catalog, once its first release is here.
 
 Only published releases count; drafts and prereleases stay out.
