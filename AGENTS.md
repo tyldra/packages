@@ -20,7 +20,7 @@ Visibility public, collaboration off, kind other (package repositories served by
 | Purpose | Command |
 | --- | --- |
 | Everything CI runs | `./scripts/check.sh` (`--list` shows the stages; one stage: `./scripts/check.sh shell`). A missing tool is skipped and named; CI runs `--all`, where a skip fails |
-| Shellcheck the scripts | `./scripts/check.sh shell` |
+| Shellcheck the scripts and run their tests (`scripts/*.test.sh`) | `./scripts/check.sh shell` |
 | Lint the workflows (actionlint, zizmor) | `./scripts/check.sh workflows` |
 | Build the site with throwaway keys and install, update and remove every package from it in containers (Linux with Docker and the tools `scripts/build-site.sh` names) | `./scripts/check.sh site` |
 
@@ -39,8 +39,8 @@ Run `./scripts/check.sh` once before saying the work is done.
   locally with throwaway keys, as `./scripts/check.sh site` does.
 - Every package names Tyldra as maintainer (Debian) or vendor (RPM).
 - Change the files `protected-files` guards (`.github/`, the policy files,
-  AGENTS.md, `scripts/check.sh`, `scripts/build-site.sh`, `sources.json`
-  and the public keys) only for a maintainer in `.github/MAINTAINERS`.
+  AGENTS.md and other agent files, `scripts/`, `sources.json` and the public
+  keys) only for a maintainer in `.github/MAINTAINERS`.
 
 ## Where things live
 
@@ -52,9 +52,9 @@ Run `./scripts/check.sh` once before saying the work is done.
 | What builds and checks the site? | `scripts/build-site.sh`, `scripts/test-site.sh`, `scripts/fixtures.sh`, `tests/<package>.sh`, all run by `scripts/check.sh` |
 | What publishes it? | `.github/workflows/publish.yml` |
 | What does CI check? | `.github/workflows/ci.yml`, which runs `scripts/check.sh` |
-| Who may change workflows, policy files, the signing script, `sources.json` and the keys? | `.github/MAINTAINERS`, checked by `protected-files` in `.github/workflows/pull-requests.yml` |
+| Who may change workflows, policy files, the scripts, `sources.json` and the keys? | `.github/MAINTAINERS`, checked by `protected-files` in `.github/workflows/pull-requests.yml` |
 | How do Dependabot's pull requests land? | `.github/workflows/dependabot-auto-merge.yml` |
-| What must pass before a pull request merges? | the `main` ruleset in GitHub settings: CI's `check` job |
+| What must pass before a pull request merges? | the `main` ruleset in GitHub settings: CI's `check` job and `protected-files` |
 | Which GitHub settings and rules apply? | GitHub, under Settings; the repository keeps no copy |
 
 ## Writing

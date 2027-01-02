@@ -62,19 +62,21 @@ add a new APK key by hand.
 
 `./scripts/check.sh` runs every check CI runs (`--list` shows the stages);
 CI runs it with `--all`, where a missing tool fails instead of being
-skipped. CI runs on Linux only. `site` builds the site with throwaway keys, serves it
-on the runner and runs `test-site.sh` against it, on every push to `main`
-and when a pull request changes the scripts, tests, `sources.json` or the
-keys. It does so once with made-up packages for
-a command-line tool and an app, and once with only what the releases hold.
-`workflows` runs actionlint and zizmor when `.github` changes, and `check`
-passes only when every job passed or was rightly skipped. The `main` ruleset
-requires `check`. `./scripts/check.sh site` runs the same build and test
+skipped. CI runs on Linux only. `shell` runs shellcheck and the scripts' own
+tests, `scripts/*.test.sh`. `site` builds the site with throwaway keys, serves
+it on the runner and runs `test-site.sh` against it: once with made-up packages
+for a command-line tool and an app, once with only what the releases hold, and
+once with indexes changed after they were signed, which every package manager
+has to refuse. Both run when a pull request or a push to `main` changes
+anything but documents, editor settings and `.github`, where only `ci.yml`
+starts them. `workflows` runs actionlint and zizmor when `.github` changes,
+and `check` passes only when every job passed or was rightly skipped. The `main` ruleset requires `check` and
+`protected-files`. `./scripts/check.sh site` runs the same build and test
 locally on Linux with Docker, with throwaway keys only.
 
 Only the maintainers in `.github/MAINTAINERS` change `.github/`, the
-license and policy files, `AGENTS.md`, `scripts/check.sh`,
-`scripts/build-site.sh`, `sources.json` and the public keys; the
+license and policy files, `AGENTS.md` and other agent files, `scripts/`,
+`sources.json` and the public keys; the
 `protected-files` check in `pull-requests.yml` fails anyone else's pull
 request that does.
 

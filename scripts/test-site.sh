@@ -12,8 +12,9 @@
 # tests/<package>.sh when there is one (a tool's runs its own uninstall and
 # checks that the package, the repository's files and its key are gone; the
 # repository is added again before the next package), else with the package
-# manager. EXPECT names packages that must be there. It is
-# plain sh because Alpine has no bash.
+# manager. EXPECT names packages that must be there. With REFUSE=true the
+# site's indexes were changed after they were signed, and each package manager
+# has to refuse them. It is plain sh because Alpine has no bash.
 set -eu
 
 if [ "${1:-}" = --inside ]; then
@@ -21,6 +22,13 @@ if [ "${1:-}" = --inside ]; then
   fail() { echo "test-site: FAIL: $*" >&2; exit 1; }
   ok() { echo "test-site: ok: $*"; }
   export CI=true
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  # Each package manager below has
+  #   add_repository  what the install steps do
+  #   read_index      reads the repository and fails when its signature is wrong
+  #   list_names      the names of its packages; fails when it can't read them
+  #   refresh, add, remove, installed
   case $kind in
     deb)
       export DEBIAN_FRONTEND=noninteractive
@@ -32,20 +40,22 @@ if [ "${1:-}" = --inside ]; then
         curl -fsSL "$base/tyldra.sources" >/etc/apt/sources.list.d/tyldra.sources
       }
       refresh() { apt-get update -qq >/dev/null; }
-      add_repository
       # apt-get update only warns about a repository it can't verify, so any
-      # warning or error fails the test.
-      log=$(apt-get update 2>&1) || fail "apt-get update: $log"
-      if echo "$log" | grep -E '^(W|E|Err):'; then fail "apt-get update didn't accept the repository"; fi
+      # warning or error counts as a refusal.
+      read_index() { apt-get update >"$work/log" 2>&1 && ! grep -qE '^(W|E|Err):' "$work/log"; }
       # The site's package lists, which APT may keep compressed. The format's
       # $(...) is apt's, not the shell's.
-      # shellcheck disable=SC2016
-      names=$(
-        apt-get indextargets --format '$(REPO_URI) $(FILENAME)' 'Identifier: Packages' |
-          awk -v repo="$base/apt/" '$1 == repo { print $2 }' |
-          while read -r list; do if [ -e "$list" ]; then /usr/lib/apt/apt-helper cat-file "$list"; fi; done |
-          sed -n 's/^Package: //p' | sort -u
-      )
+      list_names() {
+        # shellcheck disable=SC2016
+        apt-get indextargets --format '$(REPO_URI) $(FILENAME)' 'Identifier: Packages' >"$work/targets" || return 1
+        awk -v repo="$base/apt/" '$1 == repo { print $2 }' "$work/targets" >"$work/lists"
+        [ -s "$work/lists" ] || return 1
+        : >"$work/packages"
+        while read -r list; do
+          if [ -e "$list" ]; then /usr/lib/apt/apt-helper cat-file "$list" >>"$work/packages" || return 1; fi
+        done <"$work/lists"
+        sed -n 's/^Package: //p' "$work/packages"
+      }
       add() { apt-get install -y -qq "$1" >/dev/null 2>&1; }
       remove() { apt-get remove -y -qq "$1" >/dev/null; }
       installed() { dpkg-query --show --showformat '${Status}' "$1" 2>/dev/null | grep -q 'ok installed'; }
@@ -53,12 +63,10 @@ if [ "${1:-}" = --inside ]; then
     rpm)
       add_repository() { curl -fsSLo /etc/yum.repos.d/tyldra.repo "$base/tyldra.repo"; }
       refresh() { dnf makecache -y -q --repo tyldra >/dev/null 2>&1; }
-      add_repository
       # repo_gpgcheck: DNF checks the index's signature, importing the key. By
       # itself dnf only skips a repository it can't verify, and succeeds.
-      log=$(dnf makecache -y --repo tyldra --setopt=tyldra.skip_if_unavailable=False 2>&1) ||
-        fail "dnf makecache didn't accept the repository: $log"
-      names=$(dnf repoquery -q --repo tyldra --queryformat '%{name}\n' 2>/dev/null | sort -u)
+      read_index() { dnf makecache -y --repo tyldra --setopt=tyldra.skip_if_unavailable=False >"$work/log" 2>&1; }
+      list_names() { dnf repoquery -q --repo tyldra --queryformat '%{name}\n' 2>/dev/null; }
       add() { dnf install -y -q "$1" >/dev/null 2>&1; }
       remove() { dnf remove -y -q "$1" >/dev/null 2>&1; }
       installed() { rpm --query --quiet "$1"; }
@@ -69,10 +77,15 @@ if [ "${1:-}" = --inside ]; then
         grep -qxF "$base/apk" /etc/apk/repositories || echo "$base/apk" >>/etc/apk/repositories
       }
       refresh() { apk update -q; }
-      add_repository
-      log=$(apk update 2>&1) || fail "apk update didn't accept the repository: $log"
-      if echo "$log" | grep -E 'WARNING|ERROR|UNTRUSTED'; then fail "apk update didn't accept the repository"; fi
-      names=$(wget -qO - "$base/apk/$(apk --print-arch)/APKINDEX.tar.gz" | tar -xzO APKINDEX 2>/dev/null | sed -n 's/^P://p' | sort -u)
+      read_index() { apk update >"$work/log" 2>&1 && ! grep -qE 'WARNING|ERROR|UNTRUSTED' "$work/log"; }
+      list_names() {
+        wget -qO "$work/index.tar.gz" "$base/apk/$(apk --print-arch)/APKINDEX.tar.gz" || return 1
+        # tar may complain about the signature in front of the index, so what
+        # counts is that the index came out.
+        tar -xzf "$work/index.tar.gz" -C "$work" APKINDEX 2>/dev/null || true
+        [ -e "$work/APKINDEX" ] || return 1
+        sed -n 's/^P://p' "$work/APKINDEX"
+      }
       add() { apk add -q "$1"; }
       remove() { apk del -q "$1"; }
       installed() { apk info -e -q "$1"; }
@@ -88,16 +101,26 @@ if [ "${1:-}" = --inside ]; then
         grep -qxF '[tyldra]' /etc/pacman.conf || curl -fsSL "$base/tyldra.conf" >>/etc/pacman.conf
       }
       refresh() { pacman -Sy --disable-sandbox >/dev/null; }
-      add_repository
       # The sandbox needs kernel features a container may not have.
-      log=$(pacman -Sy --disable-sandbox 2>&1) || fail "pacman -Sy didn't accept the repository: $log"
-      names=$(pacman -Slq tyldra | sort -u)
+      read_index() { pacman -Sy --disable-sandbox >"$work/log" 2>&1; }
+      list_names() { pacman -Slq tyldra; }
       add() { pacman -S --noconfirm --disable-sandbox "$1" >/dev/null; }
       remove() { pacman -Rns --noconfirm "$1" >/dev/null; }
       installed() { pacman -Q "$1" >/dev/null 2>&1; }
       ;;
   esac
+  add_repository
+  if [ "${REFUSE:-}" = true ]; then
+    if read_index; then fail "$kind accepts an index that was changed after it was signed"; fi
+    grep -qi signature "$work/log" || fail "$kind refuses the repository, but not for its signature: $(cat "$work/log")"
+    ok "$kind refuses an index that was changed after it was signed"
+    exit 0
+  fi
+  read_index || fail "$kind doesn't accept the repository: $(cat "$work/log")"
   ok "$kind accepts the repository's signatures"
+  # Unreadable is not the same as empty, which passes below.
+  names=$(list_names) || fail "$kind can't list the repository's packages"
+  names=$(echo "$names" | sort -u)
   for name in ${EXPECT:-}; do
     echo "$names" | grep -qxF "$name" || fail "the repository has no $name"
   done
@@ -130,7 +153,7 @@ fi
 base=${1%/}
 shift
 root="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -gt 0 ] || set -- ubuntu:24.04 debian:13 fedora:43 alpine:3.24 archlinux:latest
+[ $# -gt 0 ] || set -- ubuntu:24.04 ubuntu:26.04 debian:13 fedora:45 alpine:3.24 archlinux:latest
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 # Every image at the same time, each with a log of its own to print in order.
@@ -147,7 +170,7 @@ for image in "$@"; do
   {
     # Written last, so a container that never ran counts as a failure too.
     code=0
-    docker run --rm --platform "$platform" --network host --env EXPECT \
+    docker run --rm --platform "$platform" --network host --env EXPECT --env REFUSE \
       -v "$root/scripts/test-site.sh:/test-site.sh:ro" -v "$root/tests:/tests:ro" \
       "$image" sh /test-site.sh --inside "$kind" "$base" >"$log" 2>&1 </dev/null || code=$?
     echo "$code" >"$log.code"
