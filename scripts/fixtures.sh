@@ -3,7 +3,8 @@
 # proven for a command-line tool and an app before any tool publishes:
 # tyldra-test-cli (every architecture) and tyldra-test-app (one architecture
 # each, with a desktop entry), versions 1.0.0 and 1.1.0, as .deb, .rpm, .apk
-# and .pkg.tar.zst.
+# and .pkg.tar.zst. As on real releases, both versions' files have the same
+# names, so each version has a folder of its own.
 #
 #   ./scripts/fixtures.sh <out-dir>
 #
@@ -24,7 +25,8 @@ Exec=tyldra-test-app
 DESKTOP
 
 package() {
-  local name=$1 arch=$2 version=$3 format
+  local name=$1 arch=$2 version=$3 format extension
+  mkdir -p "$out/$version"
   printf '#!/bin/sh\necho %s\n' "$version" >"$name"
   chmod 755 "$name"
   cat >nfpm.yaml <<NFPM
@@ -48,7 +50,9 @@ NFPM
 NFPM
   fi
   for format in deb rpm apk archlinux; do
-    nfpm package --config nfpm.yaml --packager "$format" --target "$out/" >/dev/null
+    extension=$format
+    if [ "$format" = archlinux ]; then extension=pkg.tar.zst; fi
+    nfpm package --config nfpm.yaml --packager "$format" --target "$out/$version/$name-linux-$arch.$extension" >/dev/null
   done
 }
 
@@ -56,4 +60,4 @@ for version in 1.0.0 1.1.0; do
   package tyldra-test-cli all "$version"
   for arch in amd64 arm64; do package tyldra-test-app "$arch" "$version"; done
 done
-ls "$out"
+ls "$out"/*

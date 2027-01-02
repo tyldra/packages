@@ -78,11 +78,15 @@ add_for_arch() {
   esac
 }
 
+# An .rpm goes in under RPM's name for it, name-version-release.arch.rpm: releases
+# give every version's file the same name, and one would replace another here.
 add_rpm() {
-  local vendor
+  local vendor arch name
   vendor=$(rpm --query --package --nosignature --queryformat '%{VENDOR}' "$1")
   [[ $vendor == *Tyldra* ]] || fail "$(basename "$1") doesn't name Tyldra as its vendor"
-  add_for_arch "$1" rpm "$(rpm --query --package --nosignature --queryformat '%{ARCH}' "$1")" "$(basename "$1")"
+  arch=$(rpm --query --package --nosignature --queryformat '%{ARCH}' "$1")
+  name=$(rpm --query --package --nosignature --queryformat '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$1")
+  add_for_arch "$1" rpm "$arch" "$name"
 }
 
 # The field $2 of the .PKGINFO an .apk or .pkg.tar.zst carries.
