@@ -46,7 +46,7 @@ Run `./scripts/check.sh` once before saying the work is done.
 
 | Question | Owner |
 | --- | --- |
-| What is here? | `README.md`, the catalog; install steps are in each tool's own README |
+| What is here? | `README.md`, the catalog; install steps are in each tool's own README, and the site's index page (`scripts/build-site.sh`) says how to add the repository |
 | How does a change land, and how is a tool added? | `CONTRIBUTING.md` |
 | How are security problems reported? | `SECURITY.md` |
 | What builds and checks the site? | `scripts/build-site.sh`, `scripts/test-site.sh`, `scripts/fixtures.sh`, `tests/<package>.sh`, all run by `scripts/check.sh` |
