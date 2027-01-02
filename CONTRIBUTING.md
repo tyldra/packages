@@ -68,9 +68,9 @@ it on the runner and runs `test-site.sh` against it: once with made-up packages
 for a command-line tool and an app, once with only what the releases hold, and
 once with indexes changed after they were signed, which every package manager
 has to refuse. Both run when a pull request or a push to `main` changes
-anything but documents, editor settings and `.github`. `workflows` runs
-actionlint and zizmor when `.github` changes, and `check` passes only when every
-job passed or was rightly skipped. The `main` ruleset requires `check` and
+anything but documents, editor settings and `.github`, where only `ci.yml`
+starts them. `workflows` runs actionlint and zizmor when `.github` changes,
+and `check` passes only when every job passed or was rightly skipped. The `main` ruleset requires `check` and
 `protected-files`. `./scripts/check.sh site` runs the same build and test
 locally on Linux with Docker, with throwaway keys only.
 
