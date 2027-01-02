@@ -32,7 +32,7 @@ channels by what its release attaches:
 It needs:
 
 1. Those packages on its releases, for x86_64, aarch64 or every architecture,
-   each with a `.sha256` beside it and a build provenance attestation made by
+   each listed in the release's `SHA256SUMS`, with a build provenance attestation made by
    its `.github/workflows/release.yml` for the release's tag. nfpm builds all
    four (`scripts/fixtures.sh` shows how).
    The `.apk` binary must run on musl. An app's package holds its desktop

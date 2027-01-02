@@ -133,13 +133,17 @@ while read -r repository keep; do
     names=$(gh release view "$tag" --repo "$repository" --json assets \
       --jq '.assets[].name | select(test("\\.(deb|rpm|apk|pkg\\.tar\\.zst)$"))')
     [ -n "$names" ] || continue
-    patterns=()
+    patterns=(--pattern SHA256SUMS)
     while read -r name; do patterns+=(--pattern "$name" --pattern "$name.sha256"); done <<<"$names"
     gh release download "$tag" --repo "$repository" --dir "$dir" "${patterns[@]}"
     while read -r name; do
       [ -e "$dir/$name" ] || fail "$repository $tag didn't download $name"
-      [ -e "$dir/$name.sha256" ] || fail "$repository $tag has no checksum for $name"
-      (cd "$dir" && sha256sum --check --quiet "$name.sha256")
+      # One SHA256SUMS for the whole release; older releases have a .sha256 beside each file.
+      sums="$dir/SHA256SUMS"
+      [ -e "$sums" ] || sums="$dir/$name.sha256"
+      sum=$(awk -v name="$name" '$2 == name || $2 == "*" name' "$sums" 2>/dev/null) || true
+      [ -n "$sum" ] || fail "$repository $tag has no checksum for $name"
+      (cd "$dir" && sha256sum --check --quiet - <<<"$sum") || fail "$repository $tag has a $name that doesn't match its checksum"
     done <<<"$names"
     # Eight at a time, as each waits for GitHub. xargs fails when any of them does.
     # shellcheck disable=SC2016 # the inner shell reads $1 to $4
