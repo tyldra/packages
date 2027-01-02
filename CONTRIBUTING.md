@@ -4,7 +4,8 @@
 
 This repository is published for reading and use. It does not accept
 issues, pull requests or feature requests. Report security problems
-privately as described in [SECURITY.md](SECURITY.md).
+privately as described in [SECURITY.md](SECURITY.md). A problem with a tool
+belongs in that tool's own repository, linked in the [README](README.md).
 
 ## For maintainers
 
