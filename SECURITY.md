@@ -19,8 +19,9 @@ are targets, not guarantees.
 These package managers install as root, so a package from here can change
 anything on the system. That is why every package is the one its tool's
 release workflow built: `scripts/build-site.sh` checks each against the
-checksum and the build provenance attestation published with the release
-before it goes in, and `gh attestation verify <package> --repo tyldra/<name>`
+checksum published with the release and against its build provenance
+attestation, which must name that workflow and the release's tag, before it
+goes in, and `gh attestation verify <package> --repo tyldra/<name>`
 shows where it was built.
 
 Each package manager accepts its repository only with a valid signature: from

@@ -31,12 +31,14 @@ channels by what its release attaches:
 It needs:
 
 1. Those packages on its releases, for x86_64, aarch64 or every architecture,
-   each with a `.sha256` beside it and a build provenance attestation. nfpm
-   builds all four (`scripts/fixtures.sh` shows how).
+   each with a `.sha256` beside it and a build provenance attestation made by
+   its `.github/workflows/release.yml` for the release's tag. nfpm builds all
+   four (`scripts/fixtures.sh` shows how).
    The `.apk` binary must run on musl. An app's package holds its desktop
    entry and icons.
 2. Tyldra as the packages' maintainer and vendor, so the tools' uninstalls
-   know the repository is still in use.
+   know the repository is still in use. The build refuses a `.deb` or `.rpm`
+   without it.
 3. An entry in `sources.json`: `{ "repository": "tyldra/<name>" }`, with
    `"keep"` for a number of releases other than 3.
 4. When it has its own uninstall, `tests/<package>.sh` (plain sh, since Alpine
