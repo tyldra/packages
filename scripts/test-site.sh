@@ -23,6 +23,7 @@ if [ "${1:-}" = --inside ]; then
   ok() { echo "test-site: ok: $*"; }
   export CI=true
   work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
   # Each package manager below has
   #   add_repository  what the install steps do
   #   read_index      reads the repository and fails when its signature is wrong

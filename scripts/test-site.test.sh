@@ -9,6 +9,8 @@ fail() { echo "test-site.test.sh: FAIL: $*" >&2; exit 1; }
 
 mkdir "$work/bin"
 printf '#!/bin/sh\nexit 0\n' >"$work/bin/curl"
+# macOS's mktemp ignores TMPDIR, and the folder has to be one to look for.
+printf '#!/bin/sh\nmkdir "%s" && echo "%s"\n' "$work/inside" "$work/inside" >"$work/bin/mktemp"
 cat >"$work/bin/dnf" <<'DNF'
 #!/bin/sh
 case $1 in
@@ -20,8 +22,11 @@ chmod +x "$work"/bin/*
 
 # INDEX and LIST are the exit codes of reading the index and listing packages.
 inside() {
-  env "$@" TMPDIR="$work" PATH="$work/bin:$PATH" \
-    sh "$root/scripts/test-site.sh" --inside rpm http://127.0.0.1 >"$work/log" 2>&1
+  local code=0
+  env "$@" PATH="$work/bin:$PATH" \
+    sh "$root/scripts/test-site.sh" --inside rpm http://127.0.0.1 >"$work/log" 2>&1 || code=$?
+  [ ! -e "$work/inside" ] || fail "$* leaves its temporary folder"
+  return "$code"
 }
 passes() { inside "$@" || fail "$* should pass: $(cat "$work/log")"; }
 fails() { if inside "$@"; then fail "$* should fail: $(cat "$work/log")"; fi; }
