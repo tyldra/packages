@@ -1,11 +1,12 @@
-# Contributing
+# Tyldra's Linux packages take no outside changes
 
-> Does this repository accept contributions, and how do its own changes land?
+This repository is published to read, use and fork. Only its maintainers can open issues and
+pull requests here, so please don't prepare a change for it. A problem with a
+tool, or with installing it, goes to that tool's own repository, linked in the
+[README](README.md).
 
-This repository is published for reading and use. It does not accept
-issues, pull requests or feature requests. Report security problems
-privately as described in [SECURITY.md](SECURITY.md). A problem with a tool
-belongs in that tool's own repository, linked in the [README](README.md).
+Found a security problem? Report it privately, as [SECURITY.md](SECURITY.md)
+says. Your fork is yours under [Apache-2.0](LICENSE).
 
 ## For maintainers
 
