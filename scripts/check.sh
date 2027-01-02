@@ -16,7 +16,8 @@
 # ones: once from the stand-in packages of scripts/fixtures.sh plus the
 # releases sources.json lists, once from the releases alone. It serves both on
 # 127.0.0.1:8000 and 8001 and runs scripts/test-site.sh against them, which
-# installs, updates and removes every package in Docker containers. It needs
+# installs, updates and removes every package in Docker containers. A copy on
+# 8002, with indexes changed after they were signed, has to be refused. It needs
 # Linux with the tools scripts/build-site.sh names, nfpm and Docker, and gh
 # signed in or GH_TOKEN set.
 set -euo pipefail
@@ -64,9 +65,9 @@ fi
 
 stage_command() {
   case $1 in
-    shell) printf '%s' 'shellcheck scripts/*.sh tests/*.sh' ;;
+    shell) printf '%s' 'scripts/*.test.sh, shellcheck scripts/*.sh tests/*.sh' ;;
     site) printf '%s' 'build the site with throwaway keys, serve it, scripts/test-site.sh' ;;
-    workflows) printf '%s' 'actionlint, zizmor --offline --min-severity low .github/workflows' ;;
+    workflows) printf '%s' 'actionlint, zizmor --offline --min-severity low .github' ;;
   esac
 }
 
@@ -119,16 +120,41 @@ missing_tool() {
 
 run_timed() {
   # run_timed <stage> <display label> <command...>
-  local stage=$1 label=$2 start=$SECONDS rc=0
+  local stage=$1 label=$2 start=$SECONDS rc
   shift 2
   group_start "$stage: $label"
-  "$@" || rc=$?
+  # Not "$@" || rc=$?: bash ignores set -e in a function called that way, so
+  # only the last command of site_checks could fail the stage.
+  set +e
+  "$@"
+  rc=$?
+  set -e
   group_end
   if [ "$rc" -eq 0 ]; then
     record "$stage" ok "$((SECONDS - start))s"
   else
     record "$stage" FAIL "exit status $rc after $((SECONDS - start))s"
   fi
+}
+
+# Changes every index of the site in $1 and leaves its signature as it was.
+change_indexes() {
+  local index
+  sed -i.bak 's/^Description: .*/Description: changed/' "$1/apt/dists/stable/InRelease"
+  for index in "$1"/rpm/*/repodata/repomd.xml; do echo '<!-- changed -->' >>"$index"; done
+  for index in "$1"/pacman/*/tyldra.db; do echo changed >>"$index"; done
+  # The signature is a gzip stream of its own, in front of the index.
+  python3 - "$1"/apk/*/APKINDEX.tar.gz <<'PYTHON'
+import gzip, sys, zlib
+for path in sys.argv[1:]:
+    data = open(path, "rb").read()
+    signature = zlib.decompressobj(31)
+    signature.decompress(data)
+    index = gzip.decompress(signature.unused_data)
+    changed = index.replace(b"Tyldra", b"Changd").replace(b"tyldra", b"changd")
+    assert changed != index, path
+    open(path, "wb").write(data[: -len(signature.unused_data)] + gzip.compress(changed))
+PYTHON
 }
 
 # Runs in a subshell, so its keys, servers and environment end with it.
@@ -159,13 +185,21 @@ site_checks() (
   servers+=("$!")
   python3 -m http.server 8001 --bind 127.0.0.1 --directory "$work/released" >/dev/null 2>&1 &
   servers+=("$!")
+  cp -R "$work/site" "$work/changed"
+  change_indexes "$work/changed"
+  sed -i.bak 's/127\.0\.0\.1:8000/127.0.0.1:8002/' "$work/changed"/tyldra.{sources,repo,conf}
+  python3 -m http.server 8002 --bind 127.0.0.1 --directory "$work/changed" >/dev/null 2>&1 &
+  servers+=("$!")
   sleep 2
   EXPECT="tyldra-test-cli tyldra-test-app" ./scripts/test-site.sh http://127.0.0.1:8000
   # Only what the releases hold, as the published site does.
   ./scripts/test-site.sh http://127.0.0.1:8001
+  REFUSE=true ./scripts/test-site.sh http://127.0.0.1:8002
 )
 
 run_shell_stage() {
+  local test
+  for test in scripts/*.test.sh; do run_timed shell "$test" "$test"; done
   if ! command -v shellcheck >/dev/null 2>&1; then
     skip_or_fail shell "missing tool: shellcheck"
     return
@@ -192,7 +226,7 @@ run_workflows_stage() {
   fi
   # actionlint for syntax and expressions, zizmor for injection, permissions and pins.
   run_timed workflows "actionlint, zizmor" \
-    bash -c 'actionlint && zizmor --offline --min-severity low .github/workflows'
+    bash -c 'actionlint && zizmor --offline --min-severity low .github'
 }
 
 for stage in "${stages[@]}"; do

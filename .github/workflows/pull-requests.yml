@@ -6,7 +6,7 @@
 # pull_request_target for
 # (docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
 #
-# - protected-files (for the ruleset to require once it has reported): only the maintainers in .github/MAINTAINERS
+# - protected-files (the ruleset requires it): only the maintainers in .github/MAINTAINERS
 #   change what decides how the project is run, checked, published, signed
 #   or licensed. A Dependabot pull request may change workflow files only, to
 #   update action pins, and only while every commit in it is Dependabot's own
@@ -67,11 +67,11 @@ jobs:
               SECURITY.md | CODE_OF_CONDUCT.md | CONTRIBUTING.md | GOVERNANCE.md | SUPPORT.md) return 0 ;;
               MAINTAINERS | MAINTAINERS.md | CODEOWNERS | docs/CODEOWNERS) return 0 ;;
               # Agent instructions and settings steer maintainers' tools.
-              AGENTS.md | */AGENTS.md | CLAUDE.md | */CLAUDE.md) return 0 ;;
-              .claude/* | .agents/* | */.claude/* | */.agents/*) return 0 ;;
-              scripts/check.sh) return 0 ;;
-              # What is published and signed, and the keys people's systems trust.
-              sources.json | scripts/build-site.sh | tyldra.asc | tyldra.rsa.pub) return 0 ;;
+              AGENTS.md | */AGENTS.md | CLAUDE.md | */CLAUDE.md | GEMINI.md | */GEMINI.md) return 0 ;;
+              .claude/* | .agents/* | .cursor/* | .mcp.json) return 0 ;;
+              */.claude/* | */.agents/* | */.cursor/* | */.mcp.json) return 0 ;;
+              # What builds, signs and checks the site, and the keys people's systems trust.
+              scripts/* | sources.json | tyldra.asc | tyldra.rsa.pub) return 0 ;;
             esac
             return 1
           }

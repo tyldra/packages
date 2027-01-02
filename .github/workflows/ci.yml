@@ -4,10 +4,11 @@
 # installing the tools it needs. Five jobs:
 #   changes    what the pull request or push changed: the site, workflows. A
 #              manual run or an unreadable diff runs everything
-#   site       check.sh shell and site: shellcheck, then builds the site from
-#              the listed releases plus stand-in packages (scripts/fixtures.sh,
-#              a command-line tool and an app), signed with throwaway keys,
-#              serves it on the runner and runs scripts/test-site.sh against it
+#   site       check.sh shell and site: shellcheck and the scripts' own tests,
+#              then builds the site from the listed releases plus stand-in
+#              packages (scripts/fixtures.sh, a command-line tool and an app),
+#              signed with throwaway keys, serves it on the runner and runs
+#              scripts/test-site.sh against it
 #   waiting    moves the maintainer's own run to Blacksmith when GitHub has no runner
 #   workflows  check.sh workflows: actionlint and zizmor, when .github changes
 #   check      passes only when every job passed or was rightly skipped; the main
@@ -24,7 +25,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A new push to a pull request cancels its older run. Every push to main gets a
+  # group of its own: in a shared one a newer run replaces a waiting one, and as
+  # each run checks only what its own push changed, that change would go unchecked.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -64,7 +68,9 @@ jobs:
           # Only a full commit ID counts; anything else means everything changed.
           if [[ ! $base =~ ^[0-9a-f]{40}$ ]]; then base=""; fi
           changed() { [ -z "$base" ] || ! git diff --quiet "$base" HEAD -- "$@"; }
-          if changed scripts tests sources.json tyldra.asc tyldra.rsa.pub .github/workflows/ci.yml; then site=true; else site=false; fi
+          # Only these never reach the site. Anything else builds it, a new file or folder included.
+          if changed . ':(exclude)*.md' ':(exclude)LICENSE' ':(exclude).editorconfig' ':(exclude).gitignore' ':(exclude).github' ||
+            changed .github/workflows/ci.yml; then site=true; else site=false; fi
           if changed .github; then workflows=true; else workflows=false; fi
           echo "site=$site" >> "$GITHUB_OUTPUT"
           echo "workflows=$workflows" >> "$GITHUB_OUTPUT"
