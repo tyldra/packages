@@ -64,7 +64,7 @@ fi
 
 stage_command() {
   case $1 in
-    shell) printf '%s' 'shellcheck scripts/*.sh tests/*.sh' ;;
+    shell) printf '%s' 'scripts/*.test.sh, shellcheck scripts/*.sh tests/*.sh' ;;
     site) printf '%s' 'build the site with throwaway keys, serve it, scripts/test-site.sh' ;;
     workflows) printf '%s' 'actionlint, zizmor --offline --min-severity low .github/workflows' ;;
   esac
@@ -166,6 +166,8 @@ site_checks() (
 )
 
 run_shell_stage() {
+  local test
+  for test in scripts/*.test.sh; do run_timed shell "$test" "$test"; done
   if ! command -v shellcheck >/dev/null 2>&1; then
     skip_or_fail shell "missing tool: shellcheck"
     return

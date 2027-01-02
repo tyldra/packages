@@ -37,6 +37,8 @@ jobs:
     timeout-minutes: 20
     # The signing keys live in this environment, which only main can use.
     environment: signing
+    outputs:
+      index: ${{ steps.site.outputs.index }}
     permissions:
       contents: read
       attestations: read # gh attestation verify, for each package
@@ -52,11 +54,15 @@ jobs:
             apt-utils createrepo-c rpm gnupg libarchive-tools makepkg pacman-package-manager
 
       - name: Build and sign the site
+        id: site
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
         run: |
+          for name in SIGNING_KEY APK_SIGNING_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::The signing environment has no $name."; exit 1; fi
+          done
           export GNUPGHOME="$RUNNER_TEMP/gnupg"
           install -d -m 700 "$GNUPGHOME"
           printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
@@ -64,6 +70,8 @@ jobs:
           (umask 077 && printf '%s\n' "$APK_SIGNING_KEY" > "$APK_KEY")
           trap 'rm -rf "$GNUPGHOME" "$APK_KEY"' EXIT
           ./scripts/build-site.sh "$RUNNER_TEMP/site"
+          index=$(sha256sum < "$RUNNER_TEMP/site/apt/dists/stable/InRelease")
+          echo "index=${index%% *}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -87,17 +95,27 @@ jobs:
   # The live site, as people get it.
   verify:
     name: Verify the live site
-    needs: deploy
+    needs: [build, deploy]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install from the live site and uninstall
+      # Pages can serve the site from before for some minutes. Testing that one
+      # would say nothing about this deploy.
+      - name: Wait until Pages serves this build
+        env:
+          INDEX: ${{ needs.build.outputs.index }}
         run: |
-          # Pages takes a moment to serve a new deploy everywhere.
-          sleep 30
-          ./scripts/test-site.sh https://tyldra.github.io/packages
+          for _ in $(seq 60); do
+            live=$(curl -fsSL --max-time 30 https://tyldra.github.io/packages/apt/dists/stable/InRelease | sha256sum) || live=""
+            if [ "${live%% *}" = "$INDEX" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Pages still serves another build."
+          exit 1
+      - name: Install from the live site and uninstall
+        run: ./scripts/test-site.sh https://tyldra.github.io/packages
